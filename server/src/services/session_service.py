@@ -2,17 +2,20 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from fastapi import HTTPException, status
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..models.audio_asset import AudioAsset
 from ..models.session import Session
 from ..models.enums import SessionStatus
+from ..models.session_speaker import SessionSpeaker
 from ..schemas.session import (
+    RenameSpeakerRequest,
     SessionDetail,
     SessionListItem,
     SessionMeta,
+    SessionSpeakerRead,
     SummaryRead,
     TranscriptRead,
     TranscriptSegment,
@@ -48,7 +51,11 @@ class SessionService:
         stmt = (
             select(Session)
             .where(Session.id == session_id, Session.user_id == user_id)
-            .options(selectinload(Session.transcript), selectinload(Session.summary))
+            .options(
+                selectinload(Session.transcript),
+                selectinload(Session.summary),
+                selectinload(Session.session_speakers).selectinload(SessionSpeaker.profile),
+            )
         )
         session_obj = await db.scalar(stmt)
         if not session_obj:
@@ -69,7 +76,61 @@ class SessionService:
             if session_obj.summary
             else None
         )
-        return SessionDetail(meta=meta, transcript=transcript, summary=summary)
+        speakers = [self._to_speaker_read(item) for item in session_obj.session_speakers]
+        return SessionDetail(meta=meta, transcript=transcript, summary=summary, speakers=speakers)
+
+    async def list_speakers(self, db: AsyncSession, user_id: int, session_id: int) -> list[SessionSpeakerRead]:
+        stmt = (
+            select(Session)
+            .where(Session.id == session_id, Session.user_id == user_id)
+            .options(selectinload(Session.session_speakers).selectinload(SessionSpeaker.profile))
+        )
+        session_obj = await db.scalar(stmt)
+        if not session_obj:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+        return [self._to_speaker_read(item) for item in session_obj.session_speakers]
+
+    async def rename_speaker(
+        self,
+        db: AsyncSession,
+        user_id: int,
+        session_id: int,
+        speaker_id: int,
+        payload: RenameSpeakerRequest,
+    ) -> SessionSpeakerRead:
+        stmt = (
+            select(SessionSpeaker)
+            .join(Session, Session.id == SessionSpeaker.session_id)
+            .where(
+                SessionSpeaker.id == speaker_id,
+                SessionSpeaker.session_id == session_id,
+                Session.user_id == user_id,
+            )
+            .options(selectinload(SessionSpeaker.profile))
+        )
+        speaker = await db.scalar(stmt)
+        if not speaker:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Speaker not found")
+
+        speaker.display_name = payload.name
+        if payload.persist and speaker.profile:
+            speaker.profile.name = payload.name
+
+            all_stmt = (
+                select(SessionSpeaker)
+                .join(Session, Session.id == SessionSpeaker.session_id)
+                .where(SessionSpeaker.profile_id == speaker.profile_id, Session.user_id == user_id)
+            )
+            all_records = (await db.execute(all_stmt)).scalars().all()
+            for item in all_records:
+                item.display_name = payload.name
+                db.add(item)
+            db.add(speaker.profile)
+
+        db.add(speaker)
+        await db.commit()
+        await db.refresh(speaker, attribute_names=["profile"])
+        return self._to_speaker_read(speaker)
 
     async def update_title(self, db: AsyncSession, user_id: int, session_id: int, new_title: str) -> None:
         """Update session title."""
@@ -116,3 +177,17 @@ class SessionService:
         # Delete the session (cascades to transcript, summary, messages)
         await db.delete(session_obj)
         await db.commit()
+
+    def _to_speaker_read(self, speaker: SessionSpeaker) -> SessionSpeakerRead:
+        profile_name = speaker.profile.name if speaker.profile else None
+        return SessionSpeakerRead(
+            id=speaker.id,
+            label=speaker.label,
+            display_name=speaker.display_name,
+            profile_id=speaker.profile_id,
+            profile_name=profile_name,
+            total_speech_sec=speaker.total_speech_sec,
+            segments_count=speaker.segments_count,
+            clip_path=speaker.clip_path,
+            match_similarity=speaker.match_similarity,
+        )

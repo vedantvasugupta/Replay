@@ -27,6 +27,18 @@ class StorageSettings(BaseModel):
     media_root: Path = Path("./media")
 
 
+class SpeakerSettings(BaseModel):
+    enabled: bool = False
+    hf_token: Optional[str] = None
+    diarization_model: str = "pyannote/speaker-diarization-3.1"
+    embedding_model: str = "speechbrain/spkrec-ecapa-voxceleb"
+    device: str = "cuda"
+    similarity_threshold: float = 0.72
+    min_segment_seconds: float = 0.8
+    max_segment_seconds: float = 20.0
+    clip_seconds: float = 15.0
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env",),
@@ -51,6 +63,21 @@ class Settings(BaseSettings):
         ge=1,
         alias="BACKGROUND_WORKER_CONCURRENCY",
     )
+    speaker_processing_enabled: bool = Field(default=False, alias="SPEAKER_PROCESSING_ENABLED")
+    speaker_hf_token: Optional[str] = Field(default=None, alias="SPEAKER_HF_TOKEN")
+    speaker_diarization_model: str = Field(
+        default="pyannote/speaker-diarization-3.1",
+        alias="SPEAKER_DIARIZATION_MODEL",
+    )
+    speaker_embedding_model: str = Field(
+        default="speechbrain/spkrec-ecapa-voxceleb",
+        alias="SPEAKER_EMBEDDING_MODEL",
+    )
+    speaker_device: str = Field(default="cuda", alias="SPEAKER_DEVICE")
+    speaker_similarity_threshold: float = Field(default=0.72, alias="SPEAKER_SIMILARITY_THRESHOLD")
+    speaker_min_segment_seconds: float = Field(default=0.8, alias="SPEAKER_MIN_SEGMENT_SECONDS")
+    speaker_max_segment_seconds: float = Field(default=20.0, alias="SPEAKER_MAX_SEGMENT_SECONDS")
+    speaker_clip_seconds: float = Field(default=15.0, alias="SPEAKER_CLIP_SECONDS")
 
     def jwt(self) -> JwtSettings:
         return JwtSettings(
@@ -69,6 +96,19 @@ class Settings(BaseSettings):
 
     def storage(self) -> StorageSettings:
         return StorageSettings(provider=self.storage_provider, media_root=self.media_root)
+
+    def speaker(self) -> SpeakerSettings:
+        return SpeakerSettings(
+            enabled=self.speaker_processing_enabled,
+            hf_token=self.speaker_hf_token,
+            diarization_model=self.speaker_diarization_model,
+            embedding_model=self.speaker_embedding_model,
+            device=self.speaker_device,
+            similarity_threshold=self.speaker_similarity_threshold,
+            min_segment_seconds=self.speaker_min_segment_seconds,
+            max_segment_seconds=self.speaker_max_segment_seconds,
+            clip_seconds=self.speaker_clip_seconds,
+        )
 
 
 @lru_cache

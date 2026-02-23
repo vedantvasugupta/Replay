@@ -21,6 +21,7 @@ from .services.chat_service import ChatService
 from .services.gemini_service import GeminiService
 from .services.jobs_service import JobsService
 from .services.session_service import SessionService
+from .services.speaker_embedding_service import SpeakerEmbeddingService
 from .services.storage_service import StorageService
 from .services.transcription_service import TranscriptionService
 
@@ -30,6 +31,7 @@ class AppState:
     auth_service: AuthService
     storage_service: StorageService
     gemini_service: GeminiService
+    speaker_embedding_service: SpeakerEmbeddingService
     transcription_service: TranscriptionService
     session_service: SessionService
     chat_service: ChatService
@@ -57,7 +59,8 @@ def create_app() -> FastAPI:
 
     storage_service = StorageService()
     gemini_service = GeminiService()
-    transcription_service = TranscriptionService(gemini_service, storage_service)
+    speaker_embedding_service = SpeakerEmbeddingService(storage_service)
+    transcription_service = TranscriptionService(gemini_service, storage_service, speaker_embedding_service)
     session_service = SessionService()
     chat_service = ChatService(gemini_service)
     auth_service = AuthService()
@@ -67,6 +70,7 @@ def create_app() -> FastAPI:
         auth_service=auth_service,
         storage_service=storage_service,
         gemini_service=gemini_service,
+        speaker_embedding_service=speaker_embedding_service,
         transcription_service=transcription_service,
         session_service=session_service,
         chat_service=chat_service,

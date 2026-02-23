@@ -28,6 +28,18 @@ class TranscriptRead(CamelModel):
     segments: list[TranscriptSegment]
 
 
+class SessionSpeakerRead(CamelModel):
+    id: int
+    label: str
+    display_name: str | None = None
+    profile_id: int | None = None
+    profile_name: str | None = None
+    total_speech_sec: float
+    segments_count: int
+    clip_path: str | None = None
+    match_similarity: float | None = None
+
+
 class SummaryRead(CamelModel):
     summary: str
     action_items: list[str]
@@ -47,6 +59,7 @@ class SessionDetail(CamelModel):
     meta: SessionMeta
     transcript: TranscriptRead | None = None
     summary: SummaryRead | None = None
+    speakers: list[SessionSpeakerRead] = []
 
 
 class MessageRead(CamelModel):
@@ -58,3 +71,8 @@ class MessageRead(CamelModel):
 
 class UpdateSessionTitleRequest(CamelModel):
     title: str
+
+
+class RenameSpeakerRequest(CamelModel):
+    name: str
+    persist: bool = True

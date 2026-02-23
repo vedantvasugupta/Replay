@@ -13,15 +13,22 @@ from ..models.transcript import Transcript
 from ..models.summary import Summary
 from ..models.audio_asset import AudioAsset
 from .gemini_service import GeminiService
+from .speaker_embedding_service import SpeakerEmbeddingService
 from .storage_service import StorageService
 
 logger = logging.getLogger("uvicorn")
 
 
 class TranscriptionService:
-    def __init__(self, gemini: GeminiService, storage: StorageService) -> None:
+    def __init__(
+        self,
+        gemini: GeminiService,
+        storage: StorageService,
+        speaker_embeddings: SpeakerEmbeddingService,
+    ) -> None:
         self._gemini = gemini
         self._storage = storage
+        self._speaker_embeddings = speaker_embeddings
 
     async def process_session(self, db: AsyncSession, session_id: int) -> None:
         """Process a session with partial success handling."""
@@ -72,6 +79,19 @@ class TranscriptionService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Gemini API error: {str(e)}"
             ) from e
+
+        try:
+            enriched_segments, enriched_speakers = await self._speaker_embeddings.enrich_transcript_segments(
+                db,
+                session_obj,
+                path,
+                result.get("segments", []),
+            )
+            result["segments"] = enriched_segments
+            result["speakers"] = enriched_speakers
+            logger.info(f"✅ [SESSION {session_id}] Speaker enrichment completed with {len(enriched_speakers)} speakers")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"⚠️ [SESSION {session_id}] Speaker enrichment skipped: {exc}")
 
         # Save transcript first (partial success handling)
         if not session_obj.transcript:

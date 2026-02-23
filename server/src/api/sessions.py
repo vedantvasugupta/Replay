@@ -6,7 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..core.deps import get_current_user, get_db_session
 from ..models.user import User
 from ..schemas.chat import ChatMessageRequest, ChatMessageResponse, Citation
-from ..schemas.session import MessageRead, SessionDetail, SessionListItem, UpdateSessionTitleRequest
+from ..schemas.session import (
+    MessageRead,
+    RenameSpeakerRequest,
+    SessionDetail,
+    SessionListItem,
+    SessionSpeakerRead,
+    UpdateSessionTitleRequest,
+)
 from ..services.chat_service import ChatService
 from ..services.jobs_service import JobsService
 from ..services.session_service import SessionService
@@ -135,6 +142,28 @@ async def update_session_title(
 ):
     await session_service.update_title(db, user.id, session_id, payload.title)
     return {"success": True, "title": payload.title}
+
+
+@router.get("/session/{session_id}/speakers", response_model=list[SessionSpeakerRead])
+async def get_session_speakers(
+    session_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    session_service: SessionService = Depends(get_session_service),
+) -> list[SessionSpeakerRead]:
+    return await session_service.list_speakers(db, user.id, session_id)
+
+
+@router.patch("/session/{session_id}/speaker/{speaker_id}", response_model=SessionSpeakerRead)
+async def rename_session_speaker(
+    session_id: int,
+    speaker_id: int,
+    payload: RenameSpeakerRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    session_service: SessionService = Depends(get_session_service),
+) -> SessionSpeakerRead:
+    return await session_service.rename_speaker(db, user.id, session_id, speaker_id, payload)
 
 
 @router.delete("/session/{session_id}")

@@ -33,3 +33,6 @@ class Session(Base):
     messages: Mapped[list["Message"]] = relationship(
         "Message", back_populates="session", cascade="all, delete-orphan", order_by="Message.created_at"
     )
+    session_speakers: Mapped[list["SessionSpeaker"]] = relationship(
+        "SessionSpeaker", back_populates="session", cascade="all, delete-orphan"
+    )

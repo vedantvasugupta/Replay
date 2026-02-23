@@ -144,7 +144,13 @@ class _SessionDetailScreenState extends ConsumerState<SessionDetailScreen> {
           children: [
             _SummaryAndChatView(sessionId: widget.sessionId, detail: detail),
             detail.when(
-              data: (value) => _TranscriptView(transcript: value.transcript),
+              data: (value) => _TranscriptView(
+                transcript: value.transcript,
+                speakers: value.speakers,
+                onRenameSpeaker: (speakerId, name, persist) async {
+                  await controller.renameSpeaker(speakerId, name, persist: persist);
+                },
+              ),
               loading: () => const Center(
                 child: CircularProgressIndicator(color: Color(0xFF6366F1)),
               ),
@@ -758,9 +764,15 @@ class _SummarySection extends StatelessWidget {
 }
 
 class _TranscriptView extends StatelessWidget {
-  const _TranscriptView({required this.transcript});
+  const _TranscriptView({
+    required this.transcript,
+    required this.speakers,
+    required this.onRenameSpeaker,
+  });
 
   final SessionTranscript? transcript;
+  final List<SessionSpeaker> speakers;
+  final Future<void> Function(int speakerId, String name, bool persist) onRenameSpeaker;
 
   @override
   Widget build(BuildContext context) {
@@ -798,30 +810,157 @@ class _TranscriptView extends StatelessWidget {
         ),
       );
     }
+    final speakersById = {for (final speaker in speakers) speaker.id: speaker};
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E1E1E),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.05),
+        ...transcript!.segments.map((segment) {
+          final sessionSpeaker = segment.sessionSpeakerId != null ? speakersById[segment.sessionSpeakerId] : null;
+          final speakerId = sessionSpeaker?.id ?? segment.sessionSpeakerId;
+          final speakerName = sessionSpeaker?.displayName ??
+              segment.speakerName ??
+              segment.speakerLabel ??
+              segment.speaker ??
+              'Unknown Speaker';
+          final timestamp = '${segment.start.toStringAsFixed(1)}s - ${segment.end.toStringAsFixed(1)}s';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E1E1E),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Colors.white.withOpacity(0.05),
+              ),
             ),
-          ),
-          child: SelectableText(
-            transcript!.text,
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.8,
-              color: Colors.white.withOpacity(0.9),
-              letterSpacing: 0.25,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: speakerId == null
+                          ? null
+                          : () async {
+                              await _showRenameSpeakerDialog(
+                                context,
+                                speakerId,
+                                speakerName,
+                              );
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6366F1).withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              speakerName,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF9DA3FF),
+                              ),
+                            ),
+                            if (speakerId != null) ...[
+                              const SizedBox(width: 6),
+                              const Icon(Icons.edit, size: 12, color: Color(0xFF9DA3FF)),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      timestamp,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.white.withOpacity(0.5),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SelectableText(
+                  segment.text,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.6,
+                    color: Colors.white.withOpacity(0.92),
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
+          );
+        }),
       ],
     );
+  }
+
+  Future<void> _showRenameSpeakerDialog(
+    BuildContext context,
+    int speakerId,
+    String currentName,
+  ) async {
+    final controller = TextEditingController(text: currentName);
+    bool persist = true;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text('Rename speaker'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Speaker name',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    value: persist,
+                    onChanged: (value) {
+                      setState(() {
+                        persist = value ?? true;
+                      });
+                    },
+                    title: const Text('Apply to matching speaker across sessions'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (result == true) {
+      final newName = controller.text.trim();
+      if (newName.isNotEmpty) {
+        await onRenameSpeaker(speakerId, newName, persist);
+      }
+    }
+    controller.dispose();
   }
 }
 

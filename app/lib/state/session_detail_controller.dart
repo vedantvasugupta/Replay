@@ -51,6 +51,11 @@ class SessionDetailController extends StateNotifier<AsyncValue<SessionDetail>> {
     }
   }
 
+  Future<void> renameSpeaker(int speakerId, String name, {bool persist = true}) async {
+    await _repository.renameSessionSpeaker(_sessionId, speakerId, name, persist: persist);
+    await load();
+  }
+
   @override
   void dispose() {
     _poller?.cancel();

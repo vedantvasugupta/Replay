@@ -111,4 +111,26 @@ class SessionRepository {
       data: {'title': title},
     );
   }
+
+  Future<List<SessionSpeaker>> fetchSessionSpeakers(int sessionId) async {
+    final response = await _client.get<List<dynamic>>('/session/$sessionId/speakers');
+    final data = response.data ?? [];
+    return data.map((item) => SessionSpeaker.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<SessionSpeaker> renameSessionSpeaker(
+    int sessionId,
+    int speakerId,
+    String name, {
+    bool persist = true,
+  }) async {
+    final response = await _client.patch<Map<String, dynamic>>(
+      '/session/$sessionId/speaker/$speakerId',
+      data: {
+        'name': name,
+        'persist': persist,
+      },
+    );
+    return SessionSpeaker.fromJson(response.data!);
+  }
 }
